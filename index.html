@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Arts Fest Scoreboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;700;900&family=Bebas+Neue&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --gold: #fbbf24; --silver: #e2e8f0; --maroon: #991b1b;
+        }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            font-family: 'Poppins', sans-serif;
+            color: white; overflow: hidden;
+            transition: background 1.5s ease-in-out;
+        }
+
+        /* 3 വ്യത്യസ്ത ബാക്ക്ഗ്രൗണ്ട് സ്റ്റൈലുകൾ */
+        .bg-style-1 { background: radial-gradient(circle at center, #1e1b4b, #020617); }
+        .bg-style-2 { background: linear-gradient(135deg, #0f172a, #334155); }
+        .bg-style-3 { background: radial-gradient(circle at top right, #450a0a, #020617); }
+
+        /* Header Styling */
+        .header {
+            display: flex; flex-direction: column; align-items: center;
+            padding: 20px; background: rgba(0,0,0,0.5); border-bottom: 4px solid var(--gold);
+        }
+
+        #main-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 5rem; margin: 0; letter-spacing: 5px;
+            background: linear-gradient(to right, #fff, var(--gold), #fff);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            animation: textShine 3s infinite linear;
+        }
+
+        @keyframes textShine { 0% { background-position: 0% center; } 100% { background-position: 200% center; } }
+
+        .live-box {
+            background: #ef4444; color: white; padding: 5px 20px;
+            border-radius: 5px; font-weight: bold; font-size: 1.2rem;
+            animation: pulseRed 1.5s infinite; margin-top: 10px;
+        }
+
+        @keyframes pulseRed { 0% { opacity: 1; box-shadow: 0 0 0px #ef4444; } 50% { opacity: 0.7; box-shadow: 0 0 20px #ef4444; } 100% { opacity: 1; box-shadow: 0 0 0px #ef4444; } }
+
+        /* Team Scores Section */
+        .team-section {
+            display: flex; justify-content: space-around; width: 100%; padding: 20px 0;
+            background: rgba(255,255,255,0.05);
+        }
+
+        .team-display { text-align: center; }
+        .team-label { font-size: 1.5rem; font-weight: 800; color: var(--gold); text-transform: uppercase; }
+        .team-score { font-size: 3.5rem; font-weight: 900; }
+
+        /* Slide Area */
+        #display-area {
+            height: 50vh; display: flex; align-items: center; justify-content: center;
+        }
+
+        .slide {
+            width: 80%; background: rgba(255,255,255,0.1); backdrop-filter: blur(15px);
+            border-radius: 30px; padding: 40px; text-align: center;
+            border: 2px solid rgba(255,255,255,0.2);
+            animation: zoomIn 0.8s ease-out; position: relative;
+        }
+
+        @keyframes zoomIn { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+        .rank-icon { font-size: 5rem; animation: starSpin 2s infinite linear; display: block; margin-bottom: 10px; }
+        @keyframes starSpin { 0% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(10deg) scale(1.2); } 100% { transform: rotate(0deg) scale(1); } }
+
+        .p-name { font-size: 4.5rem; font-weight: 900; margin: 0; line-height: 1; }
+        .e-info { font-size: 1.8rem; color: var(--gold); font-weight: 600; margin-bottom: 15px; }
+        .t-tag { font-size: 1.5rem; background: rgba(0,0,0,0.4); padding: 5px 25px; border-radius: 50px; }
+
+    </style>
+</head>
+<body class="bg-style-1" id="main-body">
+
+<div class="header">
+    <h1 id="main-title">LOADING...</h1>
+    <div class="live-box">LIVE UPDATING</div>
+</div>
+
+<div class="team-section">
+    <div class="team-display">
+        <div class="team-label" id="t1-name">TEAM 1</div>
+        <div class="team-score" id="t1-val">0</div>
+    </div>
+    <div class="team-display">
+        <div class="team-label" id="t2-name">TEAM 2</div>
+        <div class="team-score" id="t2-val">0</div>
+    </div>
+</div>
+
+<div id="display-area">
+    </div>
+
+<script>
+    const tsvUrl = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ56O5aSnw7A1i-9sD2blisxpJI3OHDoZjBhDNUehlwQMHmISN9gH5e4eBNBgnIm5FU4JvHEjgZUUb8/pub?gid=0&single=true&output=tsv';
+
+    let allResults = [];
+    let currentIndex = 0;
+    let bgIndex = 1;
+
+    // ഷീറ്റ് നെയിം കണ്ടുപിടിക്കാൻ (CSV ഹെഡറിൽ നിന്ന് ഇത് നേരിട്ട് എടുക്കാൻ കഴിയില്ലെങ്കിലും നമുക്ക് ടൈറ്റിൽ മാനുവൽ ആയി സെറ്റ് ചെയ്യുകയോ ഡാറ്റയിൽ നിന്ന് എടുക്കുകയോ ചെയ്യാം)
+    // നിലവിൽ ഷീറ്റിൽ നിന്നുള്ള ആദ്യ വരി നമുക്ക് ടൈറ്റിൽ ആയി ഉപയോഗിക്കാം.
+    
+    async function fetchData() {
+        try {
+            const response = await fetch(tsvUrl);
+            const data = await response.text();
+            const rows = data.split('\n');
+            
+            // ടൈറ്റിൽ സെറ്റ് ചെയ്യുന്നു (ഗൂഗിൾ ഷീറ്റ് നൽകുന്ന വിവരമനുസരിച്ച്)
+            document.getElementById('main-title').innerText = "BUKHARIYA ARTS FEST"; 
+
+            const items = rows.slice(1);
+            let t1_total = 0, t2_total = 0;
+            let teamNames = [];
+
+            allResults = [];
+            items.forEach(row => {
+                const col = row.split('\t');
+                if (col.length < 5) return;
+                
+                const team = col[2].trim();
+                const score = parseInt(col[4]) || 0;
+                
+                if (!teamNames.includes(team)) teamNames.push(team);
+                
+                if (team === teamNames[0]) t1_total += score;
+                if (team === teamNames[1]) t2_total += score;
+
+                allResults.push({
+                    event: col[0], name: col[1], team: team,
+                    cat: col[3], score: col[4], rank: col[5]?.trim(), rem: col[6]
+                });
+            });
+
+            document.getElementById('t1-name').innerText = teamNames[0] || "TEAM A";
+            document.getElementById('t2-name').innerText = teamNames[1] || "TEAM B";
+            document.getElementById('t1-val').innerText = t1_total;
+            document.getElementById('t2-val').innerText = t2_total;
+
+        } catch (e) { console.log(e); }
+    }
+
+    function rotateSlide() {
+        if (allResults.length === 0) return;
+        const d = allResults[currentIndex];
+        const area = document.getElementById('display-area');
+
+        let starColor = d.rank === '1' ? 'gold' : (d.rank === '2' ? '#e2e8f0' : '#991b1b');
+        let starIcon = d.rank === '1' || d.rank === '2' || d.rank === '3' ? '⭐' : '✨';
+
+        area.innerHTML = `
+            <div class="slide">
+                <span class="rank-icon" style="color: ${starColor}">${starIcon}</span>
+                <div class="e-info">${d.event} | ${d.cat}</div>
+                <h2 class="p-name">${d.name}</h2>
+                <div style="margin-top:20px;">
+                    <span class="t-tag">${d.team}</span>
+                    <span style="font-size: 2rem; margin-left:20px; font-weight:bold;">SCORE: ${d.score}</span>
+                </div>
+                <div style="color:var(--gold); margin-top:10px; font-size:1.5rem;">RANK: ${d.rank}</div>
+            </div>
+        `;
+
+        if (d.rank === '1') {
+            confetti({ particleCount: 150, spread: 100, origin: { y: 0.7 } });
+        }
+
+        currentIndex = (currentIndex + 1) % allResults.length;
+    }
+
+    function changeBackground() {
+        const body = document.getElementById('main-body');
+        body.className = '';
+        bgIndex = bgIndex === 3 ? 1 : bgIndex + 1;
+        body.classList.add('bg-style-' + bgIndex);
+    }
+
+    // Timers
+    fetchData();
+    setInterval(fetchData, 30000); // 30s ഡാറ്റ അപ്‌ഡേറ്റ്
+    setInterval(rotateSlide, 5000); // 5s സ്ലൈഡ് മാറ്റം
+    setInterval(changeBackground, 5000); // 5s ബാക്ക്ഗ്രൗണ്ട് മാറ്റം
+
+</script>
+</body>
+</html>
